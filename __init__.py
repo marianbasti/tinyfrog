@@ -1,0 +1,1 @@
+"""TinyFrog: TinyML Amphibian Detection Package."""

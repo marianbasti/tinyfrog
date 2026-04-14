@@ -1,0 +1,42 @@
+# Data directories - user provides their own audio data
+data/
+raw_audio/
+
+# Training runs and logs
+tinyfrog_runs/
+training_runs/
+logs/
+*.log
+
+# Checkpoints - keep only final models in models/
+tinyfrog/checkpoints*/
+tinyfrog/checkpoints/
+tinyfrog/checkpoints_50ep/
+tinyfrog/checkpoints_attn/
+tinyfrog/checkpoints_attn_v2/
+tinyfrog/checkpoints_grabaciones/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# TensorBoard
+events.out.*
+
+# Model weights to regenerate
+*.pth
+!models/*.pth
+deployment/*.pth
