@@ -1,6 +1,21 @@
 # TinyFrog: TinyML Amphibian Detection
 
+> Part of the WILDLABS Awards project: *Open-Source Solutions for Amphibian Monitoring: Adapting Autonomous Recording Devices (ARDs) and AI-Based Detection in Patagonia*
+
 A self-supervised bioacoustic detection model for amphibian vocalizations designed for microcontroller deployment using contrastive learning.
+
+## About the project
+
+This AI component is part of a larger WILDLABS Awards initiative combining:
+- **Hardware**: Upgraded AudioMoth devices with environmental sensors (humidity, temperature, pressure, light)
+- **AI**: Deep learning models for automated detection of amphibian vocalizations
+- **Field deployment**: Testing in Patagonia's national parks (Lanín, Nahuel Huapi, Puelo)
+
+The model targets detection of **Rhinoderma darwinii** (Darwin's Frog), an IUCN "Endangered" species endemic to the Patagonian rainforest fragments of Argentina and Chile.
+
+**Team**: Developed by [INIBIOMA-CONICET](https://inibioma.conicet.gob.ar/) in collaboration with the Argentine National Parks Administration (APN) and National University of Río Negro (UNRN).
+
+**Related**: This work supports the [Binational Conservation Strategy for Darwin's Frogs](https://estrategiarhinoderma.org/).
 
 ## Overview
 
