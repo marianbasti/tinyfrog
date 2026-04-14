@@ -45,73 +45,38 @@ Add `--use_attention` flag to add Squeeze-and-Excitation (SE) blocks for channel
 ```bash
 git clone https://github.com/marianbasti/tinyfrog
 cd tinyfrog
-# We reccomend uv for virtual environment manaegment (https://docs.astral.sh/uv/getting-started/installation/)
 uv pip install -r requirements.txt
 ```
 
-## Configuration
-
-Edit `config.py` to customize:
-- `source_dir`: Input audio directory
-- `output_dir`: Embeddings output directory
-- `segment_duration_seconds`: Audio segment length (default: 10s)
-- `overlap_duration_seconds`: Segment overlap (default: 5s)
-- `batch_size`: Processing batch size
-- `device`: cuda or cpu
-
 ## Usage
 
-The pipeline can be run in different modes:
-
-### 1. Preprocessing Only
+### Pre-training
 ```bash
-# Run as module (from parent of tinyfrog/)
-python -m tinyfrog.main --mode preprocess --data_dir /path/to/audio/files
+./run_pretraining.sh                      # Full training
+./run_pretraining.sh --test              # Test mode (limited data)
 ```
 
-The preprocessing step recursively explores all subdirectories in the data directory to find audio files.
-
-### 2. Training Only
+Or run directly:
 ```bash
-python -m tinyfrog.main --mode train --output_dir /path/to/chunks
+python pretrain_optimized.py --data_dir /path/to/audio --epochs 100
 ```
 
-With SE attention:
+### Fine-tuning
 ```bash
-python -m tinyfrog.main --mode train --output_dir /path/to/chunks --use_attention
+python training/finetune.py --model_path models/simclr_best_backbone.pth --data_dir data/chunks
 ```
 
-### 3. Clustering
-```bash
-python -m tinyfrog.main --mode cluster --model_path /path/to/trained/backbone.pth
-```
+## Pretraining Options
 
-### 4. Fine-tuning
-```bash
-python -m tinyfrog.main --mode finetune --model_path /path/to/backbone.pth
-```
-
-### 5. Full Pipeline
-```bash
-python -m tinyfrog.main --mode full --data_dir /path/to/audio/files
-```
-
-### 6. Deployment
-```bash
-python -m tinyfrog.main --mode deploy --model_path /path/to/final/model.pth
-```
-
-## Configuration Options
-
-- `--data_dir`: Directory containing raw audio files (default: data/raw_audio)
-- `--output_dir`: Directory for processed data (default: tinyfrog/data)
+- `--data_dir`: Directory containing raw audio files
 - `--chunk_len`: Length of audio chunks in seconds (default: 4.0)
 - `--overlap`: Overlap ratio for chunking (default: 0.5)
-- `--batch_size`: Batch size for training (default: 32)
+- `--batch_size`: Batch size for training (default: 128)
 - `--epochs`: Number of training epochs (default: 100)
 - `--embedding_dim`: Embedding dimension for SimCLR (default: 64)
 - `--use_attention`: Use SE (Squeeze-and-Excitation) attention blocks in the model
-- `--save_every`: Save checkpoint every n epochs (0 to disable)
+- `--patience`: Early stopping patience (default: 10)
+- `--num_workers`: DataLoader workers (default: 32)
 
 ## Training Process
 
@@ -143,37 +108,36 @@ The final model is converted to INT8 TFLite format suitable for:
 
 ```
 tinyfrog/
-├── .gitignore            # Git ignore rules for data/logs/checkpoints
-├── README.md            # This file
-├── SOLUTION_REPORT.md   # Analysis and results report
-├── config.py            # Configuration settings
-├── main.py             # Main pipeline script
-├── pretrain_optimized.py # Optimized self-supervised training
-├── pretrain_tinyfrog.py # Original pretraining script
-├── production_pipeline.py # End-to-end production pipeline
-├── run_pretraining.sh   # Training launch script
-├── requirements.txt     # Python dependencies
-├── data/                # Audio data (gitignored)
-├── models/              # Model definitions
+├── .gitignore
+├── README.md
+├── pretrain_optimized.py   # Self-supervised pretraining
+├── production_pipeline.py # End-to-end pipeline
+├── run_pretraining.sh     # Training launch script
+├── requirements.txt
+├── data/                  # Audio data (gitignored)
+├── models/
 │   ├── __init__.py
-│   ├── simclr_model.py # SimCLR architecture
-│   └── checkpoints/    # Saved model weights
-├── training/            # Training scripts
-│   ├── dataset.py      # Contrastive dataset
-│   ├── finetune.py     # Classifier fine-tuning
-│   ├── finetune_fast.py # Fast fine-tuning variant
-│   ├── preprocess_chunks.py # Audio chunking
-│   └── test_model.py  # Testing utilities
-├── utils/               # Utilities
-│   └── preprocessing.py # Audio transforms
-├── visualization/      # Dashboards and analysis
+│   ├── simclr_model.py   # SimCLR architecture
+│   └── *.pth             # Saved model weights
+├── training/
+│   ├── dataset.py
+│   ├── finetune.py
+│   ├── finetune_fast.py
+│   ├── preprocess_chunks.py
+│   ├── process_noise.py
+│   └── test_model.py
+├── utils/
+│   └── preprocessing.py
+├── visualization/
 │   ├── dashboard.py
 │   ├── confusion_dashboard.py
+│   ├── tensorboard_parser.py
 │   └── embedding_visualizer.py
-└── deployment/          # TFLite conversion
-    └── deploy.py      # Model deployment utilities
-├── __init__.py        # Package init
-└── pyproject.toml     # (optional) packaging config
+├── deployment/
+│   ├── deploy.py
+│   ├── backbone_50ep.pth
+│   └── frog_detector_50ep.pt
+└── __init__.py
 ```
 
 ## Contributing

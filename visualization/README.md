@@ -46,13 +46,13 @@ The main visualization tool is an interactive Streamlit dashboard accessible thr
 
 ### Running the Dashboard
 ```bash
-cd /path/to/BirdNET-Analyzer
-streamlit run tinyfrog/visualization/dashboard.py
+cd /path/to/tinyfrog
+streamlit run visualization/dashboard.py
 ```
 
 ### Using Individual Components
 ```python
-from tinyfrog.visualization.tensorboard_parser import TensorBoardParser
+from visualization.tensorboard_parser import TensorBoardParser
 
 # Parse training logs
 parser = TensorBoardParser('path/to/tensorboard/logs')
