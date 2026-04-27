@@ -118,17 +118,22 @@ def chunk_audio(data_dir, output_dir, chunk_len=4.0, overlap=0.5, extensions=Non
 
     print(f"Found {len(audio_files)} audio files in {data_dir} (including subdirectories)")
 
-    # Use multiprocessing to process audio files in parallel
-    with multiprocessing.Pool(processes=num_workers) as pool:
-        # Create partial function with fixed parameters
-        process_func = partial(process_audio_file,
-                              data_dir=data_dir,
-                              output_dir=output_dir,
-                              chunk_len=chunk_len,
-                              overlap=overlap)
+    # Create partial function with fixed parameters
+    process_func = partial(process_audio_file,
+                          data_dir=data_dir,
+                          output_dir=output_dir,
+                          chunk_len=chunk_len,
+                          overlap=overlap)
 
-        # Process all audio files in parallel
-        pool.map(process_func, audio_files)
+    # Use multiprocessing for parallel processing, or sequential if num_workers <= 1
+    if num_workers > 1:
+        # Use 'spawn' context to avoid fork-related deadlocks in test environments
+        ctx = multiprocessing.get_context('spawn')
+        with ctx.Pool(processes=num_workers) as pool:
+            pool.map(process_func, audio_files)
+    else:
+        for audio_file in audio_files:
+            process_func(audio_file)
 
 
 def get_chunk_paths(chunk_dir):

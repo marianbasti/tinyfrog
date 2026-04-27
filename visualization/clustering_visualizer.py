@@ -449,6 +449,18 @@ class ClusteringVisualizer:
         summary['embedding_shape'] = list(embeddings.shape)
         summary['cluster_labels'] = labels.tolist()
         
+        # Convert any remaining numpy types in summary for JSON serialization
+        def convert_numpy_types(obj):
+            if isinstance(obj, dict):
+                return {convert_numpy_types(k): convert_numpy_types(v) for k, v in obj.items()}
+            elif isinstance(obj, (list, tuple)):
+                return [convert_numpy_types(item) for item in obj]
+            elif hasattr(obj, 'item'):  # numpy scalar
+                return obj.item()
+            return obj
+        
+        summary = convert_numpy_types(summary)
+        
         # Save to JSON
         with open(output_path, 'w') as f:
             json.dump(summary, f, indent=2)
@@ -478,8 +490,8 @@ def plot_species_detection_dashboard(embeddings: np.ndarray, labels: np.ndarray,
         'x': umap_embeddings[:, 0],
         'y': umap_embeddings[:, 1],
         'z': umap_embeddings[:, 2],
-        'cluster': labels.astype(str),
-        'cluster_size': [np.sum(labels == i) for i in labels],
+        'cluster': labels.astype(int),  # Use int for numeric color mapping
+        'cluster_size': [int(np.sum(labels == i)) for i in labels],
         'audio_path': [audio_paths[i] if audio_paths else f"Sample_{i}" for i in range(len(labels))]
     })
     

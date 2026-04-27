@@ -251,7 +251,6 @@ class TestProcessAudioFile:
         )
         saved_files = list(output_dir.glob("*.wav"))
         for f in saved_files:
-            waveform, sr = torchaudio.save.__self__  # Can't easily test load; use direct approach
             waveform, sr = torchaudio.load(str(f))
             assert waveform.ndim == 2
             assert sr == 16000

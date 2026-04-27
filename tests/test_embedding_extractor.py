@@ -196,7 +196,8 @@ class TestEmbeddingExtractor:
         with patch('visualization.embedding_extractor.TinySimCLR') as MockModel:
             # Set up mock model to return predictable embeddings
             mock_model = MagicMock()
-            mock_model.return_values = (
+            # Make the model return 2 values when called
+            mock_model.return_value = (
                 torch.randn(1, 128),
                 torch.randn(1, 64)
             )
@@ -219,9 +220,12 @@ class TestEmbeddingExtractor:
             with patch('torch.load', return_value={}):
                 extractor = EmbeddingExtractor(model_path="/fake/model.pth", device='cpu')
 
-                # Mock the dataloader to produce no data
+                # Mock the dataloader to produce no data and have __len__
                 with patch('visualization.embedding_extractor.DataLoader') as MockDL:
-                    MockDL.return_value = iter([])
+                    mock_dataloader = MagicMock()
+                    mock_dataloader.__len__ = MagicMock(return_value=0)
+                    mock_dataloader.__iter__ = MagicMock(return_value=iter([]))
+                    MockDL.return_value = mock_dataloader
                     embeddings, labels = extractor.extract_embeddings_from_directory(
                         audio_dir="/fake/data",
                         max_samples=100

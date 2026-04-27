@@ -361,7 +361,7 @@ class TestTrainingMonitor:
             assert call_args[0][0] == "training:stopped"
 
     def test_stop_training_custom_reason(self):
-        """Should pass custom reason."""
+        """Should emit stop event with custom reason."""
         with patch.object(TrainingMonitor, '_setup_socketio'):
             monitor = TrainingMonitor()
             monitor.connected = True
@@ -369,8 +369,11 @@ class TestTrainingMonitor:
             monitor.sio = mock_sio
 
             monitor.stop_training("out_of_memory")
-            call_kwargs = mock_sio.emit.call_args[1]
-            assert call_kwargs['payload']['reason'] == "out_of_memory"
+            # emit is called with (event_name, payload_dict)
+            call_args = mock_sio.emit.call_args
+            # Access the second positional argument (payload)
+            payload = call_args[0][1]
+            assert payload['payload']['reason'] == "out_of_memory"
 
     def test_start_stop_not_connected(self):
         """Should not emit when not connected."""

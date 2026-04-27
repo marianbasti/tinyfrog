@@ -255,7 +255,7 @@ def save_embeddings_for_visualization(embeddings: np.ndarray, labels: np.ndarray
         'shape': embeddings.shape,
         'n_samples': len(embeddings),
         'n_features': embeddings.shape[1],
-        'has_labels': len(labels) > 0 and labels is not None
+        'has_labels': labels is not None and len(labels) > 0
     }
     metadata_path = output_dir / f"{model_name}_metadata.json"
     import json
