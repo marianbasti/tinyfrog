@@ -27,6 +27,8 @@ TinyFrog implements a SimCLR-based approach for learning robust representations 
 - Audio-specific data augmentation (SpecAugment with time/frequency masking)
 - Clustering-based pseudo-labeling for semi-supervised fine-tuning
 - TFLite conversion for microcontroller deployment
+- Real-time training dashboard with WebSocket support
+- Comprehensive test suite for core components
 
 ## Architecture
 
@@ -102,6 +104,29 @@ During SimCLR training, each audio sample is augmented twice to create two diffe
 3. **Projection Head**: Maps features to contrastive space
 4. **NT-Xent Loss**: Maximizes similarity between views of same audio, minimizes with others
 
+## Dashboard
+
+TinyFrog includes a real-time training dashboard with WebSocket support for monitoring training progress:
+
+### Launch Dashboard Server
+```bash
+./run_dashboard.sh
+```
+
+### Launch Training with Dashboard
+```bash
+./run_training_with_dashboard.sh
+```
+
+The dashboard provides:
+- Real-time loss curves and metrics visualization
+- Embedding clustering visualization (2D/3D)
+- Model architecture analysis and gradient flow
+- Training configuration management
+- Classification metrics and confusion matrix
+
+Access the dashboard at `http://localhost:3000` after starting the server.
+
 ## Post-Training Workflow
 
 After self-supervised training:
@@ -128,6 +153,8 @@ tinyfrog/
 ├── pretrain_optimized.py   # Self-supervised pretraining
 ├── production_pipeline.py # End-to-end pipeline
 ├── run_pretraining.sh     # Training launch script
+├── run_dashboard.sh       # Dashboard server launch script
+├── run_training_with_dashboard.sh  # Training with dashboard
 ├── requirements.txt
 ├── data/                  # Audio data (gitignored)
 ├── models/
@@ -144,15 +171,38 @@ tinyfrog/
 ├── utils/
 │   └── preprocessing.py
 ├── visualization/
-│   ├── dashboard.py
-│   ├── confusion_dashboard.py
-│   ├── tensorboard_parser.py
-│   └── embedding_visualizer.py
+│   ├── clustering_visualizer.py
+│   ├── embedding_extractor.py
+│   ├── model_analyzer.py
+│   └── training_monitor.py
+├── dashboard/
+│   ├── client/           # React + Vite + TypeScript frontend
+│   └── server/           # Flask + WebSocket backend
+├── tests/
+│   ├── test_clustering_visualizer.py
+│   ├── test_dataset.py
+│   ├── test_embedding_extractor.py
+│   ├── test_model_analyzer.py
+│   ├── test_preprocessing.py
+│   ├── test_simclr_model.py
+│   └── test_training_monitor.py
 ├── deployment/
 │   ├── deploy.py
 │   ├── backbone_50ep.pth
 │   └── frog_detector_50ep.pt
 └── __init__.py
+```
+
+## Testing
+
+Run the test suite:
+```bash
+pytest tests/
+```
+
+Run specific test file:
+```bash
+pytest tests/test_preprocessing.py
 ```
 
 ## Contributing
