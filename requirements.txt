@@ -10,3 +10,11 @@ onnx>=1.10.0
 onnx-tf
 tqdm
 librosa
+# Dashboard dependencies
+fastapi>=0.100.0
+uvicorn[standard]>=0.23.0
+python-socketio>=5.8.0
+python-multipart>=0.0.6
+pydantic>=2.0.0
+aiofiles>=23.0.0
+umap-learn>=0.5.0

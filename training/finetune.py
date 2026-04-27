@@ -36,7 +36,7 @@ def load_pretrained_backbone(model_path, embedding_dim=64, use_attention=False):
     return model
 
 
-def train_classifier(model, train_loader, val_loader, device, epochs=20, lr=1e-3):
+def train_classifier(model, train_loader, val_loader, device, epochs=20, lr=1e-3, monitor=None):
     """Train the classifier head."""
     # Classifier head (use the projection head as feature extractor, add new classifier)
     classifier = nn.Linear(128, 2).to(device)
@@ -50,6 +50,7 @@ def train_classifier(model, train_loader, val_loader, device, epochs=20, lr=1e-3
     
     best_val_acc = 0.0
     best_model_state = None
+    class_names = ["noise", "frog"]
     
     for epoch in range(epochs):
         # Training
@@ -81,6 +82,15 @@ def train_classifier(model, train_loader, val_loader, device, epochs=20, lr=1e-3
             _, predicted = outputs.max(1)
             train_total += labels.size(0)
             train_correct += predicted.eq(labels).sum().item()
+            
+            # Dashboard updates
+            if monitor:
+                step = epoch * len(train_loader) + batch_idx + 1
+                monitor.on_batch_complete(
+                    loss=train_loss / (batch_idx + 1),
+                    step=step,
+                    epoch=epoch
+                )
         
         train_acc = 100.0 * train_correct / train_total
         
@@ -89,6 +99,8 @@ def train_classifier(model, train_loader, val_loader, device, epochs=20, lr=1e-3
         val_loss = 0.0
         val_correct = 0
         val_total = 0
+        all_preds = []
+        all_labels = []
         
         with torch.no_grad():
             for spectrograms, labels in val_loader:
@@ -104,6 +116,9 @@ def train_classifier(model, train_loader, val_loader, device, epochs=20, lr=1e-3
                 _, predicted = outputs.max(1)
                 val_total += labels.size(0)
                 val_correct += predicted.eq(labels).sum().item()
+                
+                all_preds.extend(predicted.cpu().numpy())
+                all_labels.extend(labels.cpu().numpy())
         
         val_acc = 100.0 * val_correct / val_total
         
@@ -112,6 +127,44 @@ def train_classifier(model, train_loader, val_loader, device, epochs=20, lr=1e-3
         print(f"Epoch {epoch+1}/{epochs} - Train Loss: {train_loss/len(train_loader):.4f}, "
               f"Train Acc: {train_acc:.2f}%, Val Loss: {val_loss/len(val_loader):.4f}, "
               f"Val Acc: {val_acc:.2f}%")
+        
+        # Dashboard updates
+        if monitor:
+            lr = scheduler.get_last_lr()[0] if hasattr(scheduler, 'get_last_lr') else lr
+            monitor.on_epoch_complete(
+                epoch=epoch,
+                train_loss=train_loss / len(train_loader),
+                val_loss=val_loss / len(val_loader),
+                train_acc=train_acc / 100,
+                val_acc=val_acc / 100,
+                learning_rate=lr
+            )
+            
+            # Compute confusion matrix
+            from sklearn.metrics import confusion_matrix, classification_report
+            import numpy as np
+            
+            cm = confusion_matrix(all_labels, all_preds)
+            report = classification_report(all_labels, all_preds, output_dict=True)
+            
+            class_metrics = []
+            for i, class_name in enumerate(class_names):
+                if str(i) in report:
+                    class_metrics.append({
+                        "class_name": class_name,
+                        "precision": float(report[str(i)]["precision"]),
+                        "recall": float(report[str(i)]["recall"]),
+                        "f1_score": float(report[str(i)]["f1-score"]),
+                        "support": int(report[str(i)]["support"]),
+                        "epoch": epoch
+                    })
+            
+            monitor.on_classification_epoch(
+                epoch=epoch,
+                confusion_matrix=cm.tolist(),
+                class_names=class_names,
+                class_metrics=class_metrics
+            )
         
         if val_acc > best_val_acc:
             best_val_acc = val_acc
@@ -156,7 +209,11 @@ def main():
     parser.add_argument('--num_workers', type=int, default=0,
                         help='Number of data loading workers')
     parser.add_argument('--val_split', type=float, default=0.2,
-                        help='Validation split ratio')
+                         help='Validation split ratio')
+    parser.add_argument('--dashboard', action='store_true',
+                         help='Enable real-time dashboard')
+    parser.add_argument('--ws_url', type=str, default='ws://localhost:8000/ws',
+                         help='WebSocket URL for dashboard')
     
     args = parser.parse_args()
     
@@ -221,6 +278,23 @@ def main():
     
     print(f"\nBatches per epoch: {len(train_loader)}")
     
+    # Setup dashboard monitor
+    monitor = None
+    if args.dashboard:
+        try:
+            from visualization.training_monitor import TrainingMonitor
+            monitor = TrainingMonitor(
+                ws_url=args.ws_url,
+                embedding_interval=5,
+                gradient_interval=10,
+                model=model
+            )
+            monitor.connect()
+            monitor.start_training({"epochs": args.epochs, "lr": args.lr})
+            print(f"[+] Dashboard enabled: {args.ws_url}")
+        except Exception as e:
+            print(f"[!] Dashboard connection failed: {e}")
+    
     # Train classifier
     print("\n" + "="*50)
     print("Training Classifier")
@@ -228,8 +302,13 @@ def main():
     
     classifier, best_val_acc = train_classifier(
         model, train_loader, val_loader, device,
-        epochs=args.epochs, lr=args.lr
+        epochs=args.epochs, lr=args.lr, monitor=monitor
     )
+    
+    # Cleanup dashboard
+    if monitor:
+        monitor.stop_training("completed")
+        monitor.disconnect()
     
     # Save the fine-tuned model
     print(f"\nSaving model to {args.output_path}...")

@@ -8,11 +8,13 @@ import sys
 import os
 
 # Add parent directory to path to import TinyFrog modules
-sys.path.append(str(Path(__file__).parent.parent))
+parent_dir = str(Path(__file__).parent.parent)
+if parent_dir not in sys.path:
+    sys.path.insert(0, parent_dir)
 
-from ..models.simclr_model import TinySimCLR
-from ..training.dataset import BioacousticsDataset, OnTheFlyChunkDataset, get_dataloader
-from ..utils.preprocessing import AudioPreprocessor
+from models.simclr_model import TinySimCLR
+from training.dataset import BioacousticsDataset, OnTheFlyChunkDataset, get_dataloader
+from utils.preprocessing import AudioPreprocessor
 
 
 class EmbeddingExtractor:
@@ -179,6 +181,11 @@ class EmbeddingExtractor:
             embedding = features.cpu().numpy()[0]
 
         return embedding
+
+
+def extract_embeddings(model_path: str, data_dir: str, output_path: Optional[str] = None, max_samples: int = 1000,
+                       use_on_the_fly: bool = True, chunk_len: float = 4.0, overlap: float = 0.0):
+    return extract_embeddings_main(model_path, data_dir, output_path, max_samples, use_on_the_fly, chunk_len, overlap)
 
 
 def extract_embeddings_main(model_path: str, data_dir: str, output_path: Optional[str] = None, max_samples: int = 1000,

@@ -175,23 +175,21 @@ class ModelAnalyzer:
             if param.requires_grad and param.grad is not None:
                 grad_norm = param.grad.norm().item()
                 
+                # Zero gradient check (exact zero, checked first)
+                if grad_norm == 0:
+                    issues['zero_gradients'].append({
+                        'layer': name,
+                        'norm': grad_norm
+                    })
                 # Vanishing gradient check (arbitrary threshold)
-                if grad_norm < 1e-6:
+                elif grad_norm < 1e-6:
                     issues['vanishing_gradients'].append({
                         'layer': name,
                         'norm': grad_norm
                     })
-                
                 # Exploding gradient check (arbitrary threshold)
                 elif grad_norm > 100:
                     issues['exploding_gradients'].append({
-                        'layer': name,
-                        'norm': grad_norm
-                    })
-                
-                # Zero gradient check
-                elif grad_norm == 0:
-                    issues['zero_gradients'].append({
                         'layer': name,
                         'norm': grad_norm
                     })

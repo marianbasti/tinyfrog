@@ -394,12 +394,34 @@ class NTXentLoss(nn.Module):
 
 
 class TrainingSystem:
-    """Handles the complete training pipeline."""
+    """Main training system with SimCLR contrastive learning."""
 
     def __init__(self, config):
+        """Initialize training system.
+
+        Args:
+            config: Configuration dictionary
+        """
         self.config = config
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.writer = SummaryWriter(log_dir=config.get("tb_dir", f"tinyfrog_runs/{datetime.now().strftime('%Y%m%d_%H%M%S')}"))
+
+        # Setup dashboard monitor
+        self.monitor = None
+        if config.get("dashboard"):
+            try:
+                from visualization.training_monitor import TrainingMonitor
+                self.monitor = TrainingMonitor(
+                    ws_url=config.get("ws_url", "ws://localhost:8001/ws"),
+                    embedding_interval=5,
+                    gradient_interval=10,
+                    model=None  # Will be set after model setup
+                )
+                self.monitor.connect()
+                print(f"[+] Dashboard enabled: {config.get('ws_url')}")
+            except Exception as e:
+                print(f"[!] Dashboard connection failed: {e}")
+                self.monitor = None
 
         # Setup model
         self._setup_model()
@@ -409,6 +431,10 @@ class TrainingSystem:
 
         # Setup loss and optimizer
         self._setup_training()
+
+        # Update monitor with model
+        if self.monitor:
+            self.monitor.model = self.model
 
         # Stats tracking
         self.stats = defaultdict(list)
@@ -538,6 +564,10 @@ class TrainingSystem:
 
         start_time = time.time()
 
+        # Notify dashboard
+        if self.monitor:
+            self.monitor.start_training(self.config)
+
         for epoch in range(self.start_epoch, max_epochs or 1000):
             epoch_start = time.time()
             train_loss = self._train_epoch(epoch)
@@ -560,6 +590,18 @@ class TrainingSystem:
             print(f"  Train Loss: {train_loss:.4f} | Epoch Time: {epoch_time:.1f}s")
             if val_loss:
                 print(f"  Val Loss:   {val_loss:.4f}")
+
+            # Emit to dashboard
+            if self.monitor:
+                lr = self.scheduler.get_last_lr()[0] if hasattr(self.scheduler, 'get_last_lr') else self.config["learning_rate"]
+                self.monitor.on_epoch_complete(
+                    epoch=epoch,
+                    train_loss=train_loss,
+                    val_loss=val_loss,
+                    learning_rate=lr,
+                    duration=epoch_time
+                )
+                self.monitor.emit_parameter_stats(epoch)
 
             # Save checkpoint
             self._save_checkpoint(epoch, train_loss if not val_loss else val_loss)
@@ -587,6 +629,9 @@ class TrainingSystem:
                 break
 
         # Final summary
+        if self.monitor:
+            self.monitor.stop_training("completed")
+            self.monitor.disconnect()
         total_time = (time.time() - start_time) / 3600
         print(f"\n{'=' * 60}")
         print(f"Training completed!")
@@ -603,6 +648,7 @@ class TrainingSystem:
         self.model.train()
         total_loss = 0.0
         count = 0
+        gradient_interval = 10
 
         for batch_idx, (view1, view2) in enumerate(self.train_loader):
             # Move to device
@@ -626,13 +672,21 @@ class TrainingSystem:
             self.optimizer.step()
 
             total_loss += loss.item()
+            count += 1
 
             # Progress logging
             if (batch_idx + 1) % 50 == 0:
                 avg_loss = total_loss / (batch_idx + 1)
                 print(f"  Batch {batch_idx + 1}/{len(self.train_loader)} - Loss: {avg_loss:.4f}")
 
-            count += 1
+            # Dashboard updates
+            if self.monitor:
+                step = epoch * len(self.train_loader) + batch_idx + 1
+                self.monitor.on_batch_complete(
+                    loss=total_loss / count,
+                    step=step,
+                    epoch=epoch
+                )
 
         return total_loss / count
 
@@ -708,6 +762,8 @@ def main():
     parser.add_argument("--checkpoint_dir", type=str, default="tinyfrog/checkpoints", help="Directory for saving checkpoints")
     parser.add_argument("--tb_dir", type=str, default=None, help="TensorBoard log directory")
     parser.add_argument("--print_structure", action="store_true", help="Print model architecture")
+    parser.add_argument("--dashboard", action="store_true", help="Enable real-time dashboard")
+    parser.add_argument("--ws_url", type=str, default="ws://localhost:8000/ws", help="WebSocket URL for dashboard")
 
     args = parser.parse_args()
 
@@ -735,6 +791,9 @@ def main():
         "checkpoint_dir": args.checkpoint_dir,
         "tb_dir": args.tb_dir or f"tinyfrog_runs/{datetime.now().strftime('%Y%m%d_%H%M%S')}",
         "print_structure": args.print_structure,
+        # Dashboard
+        "dashboard": args.dashboard,
+        "ws_url": args.ws_url,
     }
 
     # Print configuration

@@ -71,7 +71,7 @@ class ClusteringVisualizer:
             Dict with clustering quality metrics
         """
         if len(np.unique(labels)) < 2:
-            return {'silhouette_score': 0.0, 'n_clusters': len(np.unique(labels))}
+            return {'silhouette_score': 0.0, 'n_clusters': int(len(np.unique(labels))), 'n_noise': 0, 'cluster_sizes': {}}
         
         try:
             # Silhouette score
@@ -84,10 +84,10 @@ class ClusteringVisualizer:
         n_noise = np.sum(labels == -1) if -1 in labels else 0
         
         return {
-            'silhouette_score': silhouette,
-            'n_clusters': n_clusters,
-            'n_noise': n_noise,
-            'cluster_sizes': Counter(labels)
+            'silhouette_score': float(silhouette),
+            'n_clusters': int(n_clusters),
+            'n_noise': int(n_noise),
+            'cluster_sizes': dict(Counter(labels))
         }
 
     def visualize_clusters_2d(self, embeddings: np.ndarray, labels: np.ndarray = None,
@@ -409,10 +409,12 @@ class ClusteringVisualizer:
             cluster_mask = labels == cluster_id
             cluster_embeddings = embeddings[cluster_mask]
             
+            centroid = np.mean(cluster_embeddings, axis=0)
+            std_dev = np.std(cluster_embeddings, axis=0)
             cluster_info = {
-                'size': np.sum(cluster_mask),
-                'centroid': np.mean(cluster_embeddings, axis=0).tolist(),
-                'std_dev': np.std(cluster_embeddings, axis=0).tolist(),
+                'size': int(np.sum(cluster_mask)),
+                'centroid': centroid.tolist(),
+                'std_dev': std_dev.tolist(),
             }
             
             # If audio paths provided, add example paths
@@ -443,8 +445,8 @@ class ClusteringVisualizer:
         
         summary = self.create_cluster_summary(embeddings, labels, audio_paths)
         
-        # Add embeddings info
-        summary['embedding_shape'] = embeddings.shape
+        # Add embeddings info (convert numpy types to native Python for JSON)
+        summary['embedding_shape'] = list(embeddings.shape)
         summary['cluster_labels'] = labels.tolist()
         
         # Save to JSON

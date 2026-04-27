@@ -357,3 +357,124 @@ class LazyLabeledAudioDataset(Dataset):
         except Exception as e:
             print(f"Error loading {file_path}: {e}")
             return torch.zeros(1, self.n_mels, 251), torch.tensor(0, dtype=torch.long)
+
+
+class BioacousticsDataset(Dataset):
+    """Dataset for bioacoustics audio files with optional transform."""
+    
+    def __init__(self, audio_dir, transform=None, sample_rate=16000, n_mels=64):
+        self.audio_dir = Path(audio_dir)
+        self.transform = transform
+        self.sample_rate = sample_rate
+        self.n_mels = n_mels
+        
+        self.audio_files = list(self.audio_dir.rglob("*.wav"))
+        if not self.audio_files:
+            self.audio_files = list(self.audio_dir.rglob("*.mp3"))
+        
+        print(f"BioacousticsDataset: found {len(self.audio_files)} audio files")
+    
+    def __len__(self):
+        return len(self.audio_files)
+    
+    def __getitem__(self, idx):
+        file_path = self.audio_files[idx]
+        
+        try:
+            waveform, sr = torchaudio.load(file_path)
+            
+            if sr != self.sample_rate:
+                resampler = torchaudio.transforms.Resample(orig_freq=sr, new_freq=self.sample_rate)
+                waveform = resampler(waveform)
+            
+            if waveform.shape[0] > 1:
+                waveform = waveform.mean(dim=0, keepdim=True)
+            
+            if self.transform:
+                spec = self.transform(waveform)
+            else:
+                mel_spec = torchaudio.transforms.MelSpectrogram(
+                    sample_rate=self.sample_rate,
+                    n_fft=1024,
+                    hop_length=160,
+                    n_mels=self.n_mels
+                )
+                spec = torch.log2(mel_spec(waveform) + 1e-8)
+            
+            return spec, 0
+            
+        except Exception as e:
+            print(f"Error loading {file_path}: {e}")
+            return torch.zeros(1, self.n_mels, 64), torch.tensor(0, dtype=torch.long)
+
+
+class OnTheFlyChunkDataset(Dataset):
+    """Dataset that chunks audio files on-the-fly without pre-processing."""
+    
+    def __init__(self, audio_dir, transform=None, chunk_len=4.0, overlap=0.0, sample_rate=16000, n_mels=64):
+        self.audio_dir = Path(audio_dir)
+        self.transform = transform
+        self.chunk_len = chunk_len
+        self.overlap = overlap
+        self.sample_rate = sample_rate
+        self.n_mels = n_mels
+        
+        self.audio_files = list(self.audio_dir.rglob("*.wav"))
+        if not self.audio_files:
+            self.audio_files = list(self.audio_dir.rglob("*.mp3"))
+        
+        self.chunk_samples = int(chunk_len * sample_rate)
+        self.stride = int(self.chunk_samples * (1 - overlap)) if overlap < 1.0 else self.chunk_samples
+        
+        self.mel_spec = torchaudio.transforms.MelSpectrogram(
+            sample_rate=sample_rate,
+            n_fft=1024,
+            hop_length=160,
+            n_mels=n_mels
+        )
+        
+        print(f"OnTheFlyChunkDataset: found {len(self.audio_files)} audio files")
+    
+    def __len__(self):
+        return len(self.audio_files)
+    
+    def __getitem__(self, idx):
+        file_path = self.audio_files[idx]
+        
+        try:
+            waveform, sr = torchaudio.load(file_path)
+            
+            if sr != self.sample_rate:
+                resampler = torchaudio.transforms.Resample(orig_freq=sr, new_freq=self.sample_rate)
+                waveform = resampler(waveform)
+            
+            if waveform.shape[0] > 1:
+                waveform = waveform.mean(dim=0, keepdim=True)
+            
+            if waveform.shape[1] > self.chunk_samples:
+                start = (waveform.shape[1] - self.chunk_samples) // 2
+                chunk = waveform[:, start:start + self.chunk_samples]
+            else:
+                padding = self.chunk_samples - waveform.shape[1]
+                chunk = torch.nn.functional.pad(waveform, (0, padding))
+            
+            if self.transform:
+                spec = self.transform(chunk)
+            else:
+                spec = torch.log2(self.mel_spec(chunk) + 1e-8)
+            
+            return spec, 0
+            
+        except Exception as e:
+            print(f"Error loading {file_path}: {e}")
+            return torch.zeros(1, self.n_mels, int(self.chunk_len * self.sample_rate / 160)), torch.tensor(0, dtype=torch.long)
+
+
+def get_dataloader(audio_dir, batch_size=32, chunk_len=4.0, overlap=0.0, num_workers=4):
+    """Create a dataloader from an audio directory."""
+    dataset = OnTheFlyChunkDataset(
+        audio_dir=audio_dir,
+        chunk_len=chunk_len,
+        overlap=overlap
+    )
+    return DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=num_workers)
