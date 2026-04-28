@@ -1,8 +1,19 @@
 import { create } from 'zustand'
-import type { DashboardState } from '../types'
+import type { DashboardState, InferenceConfig } from '../types'
 
 const METRIC_HISTORY_LIMIT = 1000
 const LOG_HISTORY_LIMIT = 500
+
+const DEFAULT_INFERENCE_CONFIG: InferenceConfig = {
+  model_path: '',
+  mode: 'embedding',
+  data_path: '',
+  batch_size: 32,
+  max_samples: 200,
+  chunk_duration: 4.0,
+  cluster_method: 'kmeans',
+  n_clusters: 2,
+}
 
 export const useDashboardStore = create<DashboardState>((set) => ({
   trainingStatus: {
@@ -29,6 +40,14 @@ export const useDashboardStore = create<DashboardState>((set) => ({
   reductionMethod: 'umap',
   trainingJob: null,
   trainingLogs: [],
+  
+  // Inference defaults
+  inferenceModel: null,
+  inferenceConfig: DEFAULT_INFERENCE_CONFIG,
+  inferencePredictions: [],
+  inferenceProgress: null,
+  inferenceIsRunning: false,
+  inferenceHasErrors: false,
   
   setTrainingStatus: (status) => set({ trainingStatus: status }),
   
@@ -104,5 +123,29 @@ export const useDashboardStore = create<DashboardState>((set) => ({
     parameterStats: [],
     epochSummaries: [],
     trainingLogs: []
-  })
+  }),
+  
+  // Inference actions
+  setInferenceModel: (model) => set({ inferenceModel: model }),
+  
+  setInferenceConfig: (config) => set((state) => ({
+    inferenceConfig: { ...state.inferenceConfig, ...config }
+  })),
+  
+  setInferencePredictions: (predictions) => set({ inferencePredictions: predictions }),
+  
+  setInferenceProgress: (progress) => set({ inferenceProgress: progress }),
+  
+  setInferenceRunning: (running) => set({ inferenceIsRunning: running }),
+  
+  setInferenceHasErrors: (hasErrors) => set({ inferenceHasErrors: hasErrors }),
+  
+  resetInference: () => set({
+    inferenceModel: null,
+    inferenceConfig: DEFAULT_INFERENCE_CONFIG,
+    inferencePredictions: [],
+    inferenceProgress: null,
+    inferenceIsRunning: false,
+    inferenceHasErrors: false,
+  }),
 }))

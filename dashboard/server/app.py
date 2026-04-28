@@ -4,6 +4,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 import socketio
 import asyncio
+import numpy as np
+import torch
 from pathlib import Path
 from typing import Dict, List, Optional
 import json
@@ -268,7 +270,149 @@ async def list_models():
             "modified": stat.st_mtime
         })
     
-    return {"models": models}
+    # Also scan common deployment directories
+    for subdir in ["deployment", "checkpoints", "outputs"]:
+        sub_dir = Path(__file__).parent.parent.parent / subdir
+        if sub_dir.exists():
+            for pth_file in glob.glob(str(sub_dir / "*.pth")):
+                path = Path(pth_file)
+                stat = path.stat()
+                # Avoid duplicates
+                if not any(m["path"] == str(path) for m in models):
+                    models.append({
+                        "name": path.name,
+                        "path": str(path),
+                        "size": stat.st_size,
+                        "modified": stat.st_mtime
+                    })
+            for pt_file in glob.glob(str(sub_dir / "*.pt")):
+                path = Path(pt_file)
+                stat = path.stat()
+                if not any(m["path"] == str(path) for m in models):
+                    models.append({
+                        "name": path.name,
+                        "path": str(path),
+                        "size": stat.st_size,
+                        "modified": stat.st_mtime
+                    })
+    
+    return {"models": sorted(models, key=lambda m: m["modified"], reverse=True)}
+
+
+@app.post("/api/inference/load-model")
+async def load_inference_model(model_path: str):
+    """Load a model for inference."""
+    result = embedding_service.load_model(model_path)
+    return result
+
+
+@app.post("/api/inference/run")
+async def run_inference(payload: dict):
+    """Run inference (embedding extraction or classification) on audio files."""
+    paths = payload.get("paths", [])
+    mode = payload.get("mode", "embedding")
+    batch_size = payload.get("batch_size", 32)
+    max_samples = payload.get("max_samples", 500)
+    
+    # Progress callback that broadcasts via WebSocket
+    async def progress_callback(processed: int, total: int, mode: str):
+        pct = round((processed / total) * 100, 1) if total > 0 else 0
+        ws_manager.broadcast_event("inference:progress", {
+            "processed": processed,
+            "total": total,
+            "percent": pct,
+            "mode": mode,
+        })
+    
+    result = await embedding_service.run_inference(
+        paths=paths,
+        mode=mode,
+        batch_size=batch_size,
+        max_samples=max_samples,
+        progress_callback=progress_callback,
+    )
+    
+    # Broadcast completion
+    ws_manager.broadcast_event("inference:complete", {
+        "mode": mode,
+        "total_processed": result.get("total_processed", 0),
+        "total_errors": result.get("total_errors", 0),
+    })
+    
+    return result
+
+
+@app.post("/api/inference/reduce")
+async def reduce_embeddings(payload: dict):
+    """Reduce dimensionality of current embeddings."""
+    embeddings = np.array(payload.get("embeddings", []))
+    method = payload.get("method", "umap")
+    n_components = payload.get("n_components", 2)
+    
+    reduced = await embedding_service.reduce_dimensions(
+        embeddings, method=method, n_components=n_components
+    )
+    return {"embeddings": reduced.tolist()}
+
+
+@app.post("/api/inference/cluster")
+async def cluster_inference_embeddings(payload: dict):
+    """Run clustering on current embeddings."""
+    method = payload.get("method", "kmeans")
+    n_clusters = payload.get("n_clusters", 2)
+    result = await embedding_service.cluster_embeddings(method, n_clusters)
+    return result.model_dump()
+
+
+@app.post("/api/inference/classify-file")
+async def classify_single_file(payload: dict):
+    """Classify a single uploaded audio file."""
+    if not embedding_service.model:
+        return {"error": "No model loaded"}, 400
+    
+    audio_path = payload.get("audio_path", "")
+    if not audio_path or not Path(audio_path).exists():
+        return {"error": "File not found"}, 400
+    
+    try:
+        spec = embedding_service._preprocess_audio(audio_path)
+        classifier = torch.nn.Linear(128, embedding_service.num_classes).to(embedding_service.device)
+        if embedding_service._classifier_state is not None:
+            classifier.load_state_dict(embedding_service._classifier_state)
+        classifier.eval()
+        
+        with torch.no_grad():
+            features = embedding_service.model.get_features(spec.to(embedding_service.device))
+            logits = classifier(features)
+            probs = torch.softmax(logits, dim=1)
+            pred_class = torch.argmax(probs, dim=1).item()
+            confidence = probs[0][pred_class].item()
+        
+        return {
+            "file": audio_path,
+            "predicted_class": pred_class,
+            "predicted_label": embedding_service.class_names[pred_class] if pred_class < len(embedding_service.class_names) else f"class_{pred_class}",
+            "confidence": confidence,
+            "probabilities": probs[0].tolist(),
+            "class_names": embedding_service.class_names,
+        }
+    except Exception as e:
+        return {"error": str(e)}, 500
+
+
+@app.get("/api/inference/model-info")
+async def get_model_info():
+    """Get info about the currently loaded model."""
+    if not embedding_service.model:
+        return {"loaded": False}
+    
+    return {
+        "loaded": True,
+        "model_type": embedding_service.model_type,
+        "num_classes": embedding_service.num_classes,
+        "class_names": embedding_service.class_names,
+        "path": embedding_service.model_path,
+    }
 
 
 @app.get("/api/presets")
@@ -362,6 +506,53 @@ async def handle_ws_message(message: dict, websocket: WebSocket):
         await websocket.send_json({
             "event": "visualization:ready",
             "payload": result
+        })
+    
+    elif event == "inference:start":
+        # Proxy inference start request to the REST handler
+        paths = payload.get("paths", [])
+        mode = payload.get("mode", "embedding")
+        batch_size = payload.get("batch_size", 32)
+        max_samples = payload.get("max_samples", 500)
+        
+        async def progress_callback(processed, total, mode):
+            pct = round((processed / total) * 100, 1) if total > 0 else 0
+            ws_manager.broadcast_event("inference:progress", {
+                "processed": processed, "total": total, "percent": pct, "mode": mode
+            })
+        
+        result = await embedding_service.run_inference(
+            paths=paths, mode=mode, batch_size=batch_size,
+            max_samples=max_samples, progress_callback=progress_callback,
+        )
+        
+        # Send partial results via WS for real-time visualization
+        if mode == "embedding" and result.get("embeddings"):
+            await websocket.send_json({
+                "event": "inference:embeddings",
+                "payload": {
+                    "embeddings": result["embeddings"],
+                    "labels": result.get("labels", []),
+                    "sample_paths": result.get("sample_paths", []),
+                    "total_processed": result.get("total_processed", 0),
+                    "total_errors": result.get("total_errors", 0),
+                }
+            })
+        elif mode == "classification" and result.get("predictions"):
+            await websocket.send_json({
+                "event": "inference:predictions",
+                "payload": {
+                    "predictions": result["predictions"],
+                    "class_names": result.get("class_names", []),
+                    "total_processed": result.get("total_processed", 0),
+                    "total_errors": result.get("total_errors", 0),
+                }
+            })
+        
+        ws_manager.broadcast_event("inference:complete", {
+            "mode": mode,
+            "total_processed": result.get("total_processed", 0),
+            "total_errors": result.get("total_errors", 0),
         })
 
 

@@ -96,6 +96,39 @@ export function useWebSocket() {
           case 'training:log':
             store.addTrainingLog(payload)
             break
+          case 'inference:progress':
+            store.setInferenceProgress(payload)
+            break
+          case 'inference:complete':
+            store.setInferenceRunning(false)
+            if (payload.total_errors > 0) {
+              store.setInferenceHasErrors(true)
+            }
+            break
+          case 'inference:embeddings':
+            store.setEmbeddings({
+              embeddings: payload.embeddings,
+              labels: payload.labels,
+              sample_paths: payload.sample_paths,
+              epoch: 0,
+              reduction_method: 'none',
+            })
+            store.setInferenceProgress({
+              processed: payload.total_processed,
+              total: payload.total_processed,
+              percent: 100,
+              mode: 'embedding',
+            })
+            break
+          case 'inference:predictions':
+            store.setInferencePredictions(payload.predictions)
+            store.setInferenceProgress({
+              processed: payload.total_processed,
+              total: payload.total_processed,
+              percent: 100,
+              mode: 'classification',
+            })
+            break
         }
       } catch (e) {
         console.error('Failed to parse WebSocket message:', e)

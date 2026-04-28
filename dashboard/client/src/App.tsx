@@ -5,6 +5,7 @@ import { EmbeddingsPanel } from './components/embeddings/EmbeddingsPanel'
 import { ModelPanel } from './components/model/ModelPanel'
 import { ClassificationPanel } from './components/classification/ClassificationPanel'
 import { TrainingConfigPanel } from './components/training/TrainingConfigPanel'
+import { InferencePanel } from './components/inference/InferencePanel'
 import { useWebSocket } from './hooks/useWebSocket'
 
 const tabTitles: Record<string, string> = {
@@ -13,9 +14,10 @@ const tabTitles: Record<string, string> = {
   embeddings: 'Embedding Visualization',
   model: 'Model Diagnostics',
   classification: 'Classification Results',
+  inference: 'Model Inference',
 }
 
-const TAB_ORDER = ['training', 'metrics', 'embeddings', 'model', 'classification'] as const
+const TAB_ORDER = ['training', 'metrics', 'embeddings', 'model', 'classification', 'inference'] as const
 
 function App() {
   const [activeTab, setActiveTab] = useState('training')
@@ -40,6 +42,8 @@ function App() {
         return <ModelPanel />
       case 'classification':
         return <ClassificationPanel />
+      case 'inference':
+        return <InferencePanel />
       default:
         return <TrainingConfigPanel setActiveTab={setTab} />
     }

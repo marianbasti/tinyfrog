@@ -136,6 +136,45 @@ export interface TrainingPreset {
   is_default: boolean
 }
 
+export interface InferenceModelInfo {
+  name: string
+  path: string
+  model_type: string
+  embedding_dim: number
+  use_attention: boolean
+  num_classes: number
+  size: number
+}
+
+export interface InferencePrediction {
+  file: string
+  filename: string
+  predicted_class: number
+  predicted_label: string
+  confidence: number
+  probabilities: number[]
+  true_label: number
+  correct: boolean | null
+}
+
+export interface InferenceProgress {
+  processed: number
+  total: number
+  percent: number
+  mode: string
+}
+
+export interface InferenceConfig {
+  model_path: string
+  mode: 'embedding' | 'classification'
+  data_path: string
+  batch_size: number
+  max_samples: number
+  chunk_duration: number
+  cluster_method: string
+  n_clusters: number
+}
+
 export interface DashboardState {
   trainingStatus: TrainingStatus
   metrics: Record<string, MetricPoint[]>
@@ -150,6 +189,14 @@ export interface DashboardState {
   reductionMethod: ReductionMethod
   trainingJob: TrainingJob | null
   trainingLogs: TrainingLog[]
+  
+  // Inference state
+  inferenceModel: InferenceModelInfo | null
+  inferenceConfig: InferenceConfig
+  inferencePredictions: InferencePrediction[]
+  inferenceProgress: InferenceProgress | null
+  inferenceIsRunning: boolean
+  inferenceHasErrors: boolean
   
   // Actions
   setTrainingStatus: (status: TrainingStatus) => void
@@ -169,4 +216,13 @@ export interface DashboardState {
   stopTraining: () => void
   setTrainingJob: (job: TrainingJob) => void
   addTrainingLog: (log: TrainingLog) => void
+  
+  // Inference actions
+  setInferenceModel: (model: InferenceModelInfo | null) => void
+  setInferenceConfig: (config: Partial<InferenceConfig>) => void
+  setInferencePredictions: (predictions: InferencePrediction[]) => void
+  setInferenceProgress: (progress: InferenceProgress | null) => void
+  setInferenceRunning: (running: boolean) => void
+  setInferenceHasErrors: (hasErrors: boolean) => void
+  resetInference: () => void
 }

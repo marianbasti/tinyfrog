@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Activity, BarChart3, Box, Layers, PieChart, Play } from 'lucide-react'
+import { Activity, BarChart3, Box, FlaskConical, Layers, PieChart, Play } from 'lucide-react'
 
 interface SidebarProps {
   activeTab: string
@@ -12,6 +12,7 @@ const TABS = [
   { id: 'embeddings', label: 'Embeddings', icon: Box },
   { id: 'model', label: 'Model Diagnostics', icon: Layers },
   { id: 'classification', label: 'Classification', icon: PieChart },
+  { id: 'inference', label: 'Inference', icon: FlaskConical },
 ] as const
 
 export function Sidebar({ activeTab, setActiveTab }: SidebarProps) {
